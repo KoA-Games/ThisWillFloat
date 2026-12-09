@@ -1,111 +1,69 @@
 # This Will Float
 
-**Procedural environment and modular watercraft physics R&D**<br>
-Unity · C# · Blender · Python
+A Unity survival-game prototype I've been working on at KoA Games. The idea
+is to build a raft, load it, and see whether it stays afloat. Where you put the
+weight should matter as much as how much you carry.
 
-This Will Float is a technical game prototype exploring two engineering problems:
+The repo has two main threads of work: the raft prototype in C#, and a volcanic
+island environment built with Blender and Python.
 
-1. How can a large stylized environment move from Blender to Unity through a deterministic, verifiable pipeline?
-2. How can a modular raft communicate weight, balance, structural stress, flooding, and failure through physics?
+![Blender render of the volcanic island and vegetation](https://github.com/KoA-Games/ThisWillFloat/raw/87039cc/This%20will%20float%20DEMO/Blender/Volcano/ColorZoneTransitionRefinement_R70_Renders/02_three_quarter_overview.png)
 
-The project is presented as an engineering prototype rather than a shipped commercial game. The focus is reproducibility, tools, simulation, and evidence-backed iteration.
+*An R70 Blender development render used to check vegetation placement. This is
+the environment work, rather than a screenshot of the raft simulation in Unity.*
 
-> **Active environment work:** [`agent/r70-unity-migration`](https://github.com/KoA-Games/ThisWillFloat/tree/agent/r70-unity-migration)<br>
-> **Technical case study:** [Engineering Case Study](docs/engineering-case-study.md)
+## The raft
 
-## At a glance
+I split the raft into sections so loading one side could change its balance.
+Each section has several buoyancy points. They sample the wave surface and
+apply lift and damping at their positions, giving the raft both movement and
+rotation.
 
-| Area | Demonstrated result |
-| --- | --- |
-| Procedural environment | 2,098 vegetation placements generated from 166 reusable mesh prototypes |
-| Deterministic validation | Preserved a fingerprint of 1,668 prior placements while adding 430 transition objects |
-| Placement QA | Automated checks reported zero floating, buried, zone-mismatched, or rock-zone additions |
-| DCC-to-engine transfer | Exported geometry, transforms, vertex colors, UVs, normals, camera, lighting, and material metadata from Blender to Unity |
-| Physics prototype | Multi-point buoyancy, sampled wave normals, dynamic center of mass, flooding, capsizing, and stress-driven connector failure |
+Cargo changes the section's mass and center of mass. The connectors compare
+the sections' weight and relative motion, build up damage, and can break after
+a warning period. There are also controlled failure sequences for trying out
+how overload, tipping, and sinking should look. Some of that timing is scripted
+for the demo.
 
-## Case study 1 — deterministic Blender-to-Unity environment pipeline
+The core files are [`BuoyancyBody.cs`](Assets/_Project/Scripts/Prototype/BuoyancyBody.cs),
+[`RaftSection.cs`](Assets/_Project/Scripts/Prototype/RaftSection.cs), and
+[`SectionConnector.cs`](Assets/_Project/Scripts/Prototype/SectionConnector.cs).
+[`FailurePrototypeController.cs`](Assets/_Project/Scripts/Prototype/FailurePrototypeController.cs)
+sets up balanced, overweight, and unbalanced loading scenarios.
 
-The environment workflow treats scene construction as a repeatable data pipeline instead of a sequence of manual edits.
+## The island
 
-```mermaid
-flowchart LR
-    A[Approved Blender source] --> B[Python placement build]
-    B --> C[Zone and surface validation]
-    C --> D[FBX, textures, and JSON]
-    D --> E[Unity import builder]
-    E --> F[Material and prefab reconstruction]
-    F --> G[Automated scene captures and reports]
-```
+The island work grew into a set of tools for placing vegetation and moving the
+scene from Blender to Unity. I used surface height, slope, and material zones
+to decide where plants could go, then checked the generated placement separately.
 
-Key engineering decisions:
+In the R70 pass, I kept the existing 1,668 placements and added 430 around the
+transition areas. The export report records 2,098 placements using 166 reusable
+meshes. The verifier checks the previous layout's fingerprint, the volcano
+mesh, and whether the new plants float above the ground, sit too far below it,
+or land in the wrong zone.
 
-- Seeded placement and stable fingerprints make generated layouts reproducible.
-- Surface sampling uses terrain position, normal, height, slope, and material-zone data.
-- Independent verification checks source preservation, transform fingerprints, placement counts, grounding, and render outputs.
-- Approved `.blend` sources are treated as immutable; export runs operate on working copies and compare hashes before and after execution.
-- Blender procedural materials are translated into an explicit Unity URP strategy using exported colors, textures, and metadata.
+The Unity import rebuilds the scene from exported meshes and metadata. Blender
+procedural shaders don't transfer directly, so the materials need a separate
+Unity setup.
 
-Evidence:
+That work lives on the [`agent/r70-unity-migration` branch](https://github.com/KoA-Games/ThisWillFloat/tree/agent/r70-unity-migration).
+The [implementation notes](docs/engineering-case-study.md) link to the placement
+scripts, verifier, import builder, and recorded results.
 
-- [Independent R70 verifier](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/verify_color_zone_transitions_r70.py)
-- [Deterministic cluster placement](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/build_color_zone_cluster_placement_r69.py)
-- [Verification report](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/ColorZoneTransitionRefinement_R70_Renders/color_zone_transition_refinement_r70_verification.json)
-- [Unity migration report](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Assets/_Project/R70VolcanoMigration/Source/Reports/R70_UnityMigrationExportReport.json)
+## Opening the project
 
-<p align="center">
-  <img src="https://github.com/KoA-Games/ThisWillFloat/raw/refs/heads/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/ColorZoneTransitionRefinement_R70_Renders/02_three_quarter_overview.png" alt="Automated Blender validation render of the procedural volcano environment" width="820">
-</p>
+The project files record Unity **6000.5.1f1**. The raft prototype is under
+[`Assets/_Project/Scripts/Prototype/`](Assets/_Project/Scripts/Prototype/).
+The separate [`This will float DEMO/`](This%20will%20float%20DEMO/) folder holds
+the island scene experiments and editor tools. These are different work areas
+in the same repo.
 
-<p align="center"><em>Automated 1600×900 validation render used for placement review; not presented as final production art.</em></p>
+It's still a prototype. I haven't measured a controlled performance comparison
+for the dense vegetation scene yet.
 
-## Case study 2 — modular raft physics and failure simulation
+Water, sky, plants, rocks, and props include third-party packages. My work here
+is the raft code, project tools, placement scripts, and integration. See the
+[asset notes](docs/third-party-scope.md) for the package names and code locations.
 
-The raft prototype models failure as an interaction between load placement, buoyancy, joint stress, and time—not as a single scripted animation.
-
-```mermaid
-flowchart LR
-    A[Cargo mass and position] --> B[Dynamic center of mass]
-    C[Wave height and normal] --> D[Point buoyancy forces]
-    B --> E[Section motion]
-    D --> E
-    E --> F[Connector stress]
-    F --> G[Warning and damage]
-    G --> H[Break, flood, capsize, or sink]
-```
-
-Implementation highlights:
-
-- Multiple buoyancy points sample wave height and estimated surface normals.
-- Lift and damping are applied at each point to produce torque as well as translation.
-- Cargo updates total mass and center of mass from its local position.
-- Connector stress combines mass difference, relative angle, linear velocity, and angular velocity.
-- Flooding and failure expose tunable warning, damage, reinforcement, and recovery states.
-
-Start with these files:
-
-- [`BuoyancyBody.cs`](Assets/_Project/Scripts/Prototype/BuoyancyBody.cs)
-- [`WaveSurface.cs`](Assets/_Project/Scripts/Prototype/WaveSurface.cs)
-- [`RaftSection.cs`](Assets/_Project/Scripts/Prototype/RaftSection.cs)
-- [`SectionConnector.cs`](Assets/_Project/Scripts/Prototype/SectionConnector.cs)
-- [`FailurePrototypeController.cs`](Assets/_Project/Scripts/Prototype/FailurePrototypeController.cs)
-
-## Repository map
-
-```text
-Assets/_Project/Scripts/Prototype/     Modular raft and buoyancy prototype
-This will float DEMO/Assets/_Project/  Runtime and Unity editor tooling
-This will float DEMO/Blender/           Blender source, automation, reports, and validation renders
-docs/                                   Recruiter-oriented engineering case studies
-```
-
-The repository contains multiple Unity experiments and historical iterations. The links above identify the authored systems most relevant to technical review.
-
-## Authorship and third-party assets
-
-The engineering work highlighted here is the custom C#, Unity editor tooling, Blender Python automation, validation logic, reports, and integration workflow under `_Project` and the linked Blender scripts.
-
-The repository also contains third-party art and presentation packages, including water, sky, vegetation, rocks, props, and scan assets. Those packages remain the work of their respective authors and are not claimed as original KoA Games technology. See [Third-Party Scope](docs/third-party-scope.md) for the review boundary.
-
-## Project status
-
-This is an experimental prototype. Current work prioritizes pipeline correctness, environment transfer, and physics behavior. A future performance case study will profile the dense vegetation scene, establish a GPU baseline, and compare instancing, LOD, batching, and culling changes under identical capture conditions.
+[Joelis Jung](https://github.com/JoJoJung1011) · [KoA Games](https://github.com/KoA-Games)

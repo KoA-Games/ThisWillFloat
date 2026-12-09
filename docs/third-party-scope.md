@@ -1,12 +1,12 @@
-# Third-Party Scope
+# Asset and code notes
 
 This repository is a prototype workspace and includes third-party assets used for visual context and rapid iteration.
 
 Examples include packages for water, sky, vegetation, rocks, props, terrain materials, scans, and post-processing. Their presence in the repository does not imply authorship by KoA Games. Each package remains subject to its original license and attribution requirements.
 
-## Custom engineering highlighted by this portfolio
+## Project code
 
-The recruiter-facing case study is limited to the following custom work:
+The project-specific work described in the README is in these locations:
 
 - `Assets/_Project/Scripts/Prototype/` — modular raft, buoyancy, cargo, connector, camera, and demo-control code
 - `This will float DEMO/Assets/_Project/Scripts/` — project-specific runtime systems
@@ -21,4 +21,4 @@ The workspace contains packages such as AQUAS-Lite, FastSky, NVJOB Water Shaders
 
 These are dependencies or presentation assets. Their shaders, models, textures, example scenes, and package scripts are excluded from claims about custom engineering work.
 
-For a code review, begin with the linked files in the root README and Engineering Case Study rather than evaluating the full asset tree.
+The root README and implementation notes link to the relevant project code.

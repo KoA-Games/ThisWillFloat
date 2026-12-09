@@ -1,143 +1,69 @@
-# Engineering Case Study
+# Raft and island implementation notes
 
-## Executive summary
+## Raft balance and failure
 
-This Will Float began as a Unity survival-game prototype and evolved into a practical testbed for graphics tooling, procedural environment construction, DCC-to-engine migration, and physics-driven gameplay feedback.
+The raft prototype uses an analytic wave surface and Unity rigidbodies.
+[`WaveSurface`](../Assets/_Project/Scripts/Prototype/WaveSurface.cs) combines
+three sine waves for height and estimates the normal from nearby samples.
+[`BuoyancyBody`](../Assets/_Project/Scripts/Prototype/BuoyancyBody.cs) samples
+that surface at several points, then applies lift and damping at each point.
+It also tracks submersion, flooding, and loss of buoyancy.
 
-The strongest engineering outcome is not the amount of shipped game content. It is the workflow built around the content: deterministic scene generation, explicit preservation constraints, independent validation, machine-readable reports, and repeatable visual evidence.
+[`RaftSection`](../Assets/_Project/Scripts/Prototype/RaftSection.cs) accumulates
+cargo mass and moment. It calculates the center of mass from the structure and
+its cargo, with limits on how far the center can move for gameplay stability.
 
-## 1. Procedural environment pipeline
+[`SectionConnector`](../Assets/_Project/Scripts/Prototype/SectionConnector.cs)
+uses mass difference, relative angle, linear velocity, and angular velocity to
+estimate stress. Warning time and damage accumulate before it breaks.
+Reinforcement changes the strength and warning timing.
 
-### Problem
+The demo also has deliberately controlled behavior.
+[`FailurePrototypeController`](../Assets/_Project/Scripts/Prototype/FailurePrototypeController.cs)
+can gradually reduce buoyancy in the overweight preset, add tipping torque for
+an uneven load, and trigger flooding after a warning. `SectionConnector` has a
+separate scripted failure path. These make failure sequences easier to tune;
+they aren't a claim that every visible motion emerges from the buoyancy model.
 
-The volcano environment combined a hero terrain mesh with thousands of vegetation instances. Manual placement was slow to revise and difficult to verify. Moving the scene between Blender and Unity also risked changing transforms, materials, orientation, scale, and approved source files.
+## Placing the island vegetation
 
-### Approach
+The Blender tools sample the volcano's surface and use height, normal, slope,
+and material zones to choose placement areas. Stable seeds make it possible
+to repeat a layout while adjusting the rules.
 
-The Blender pipeline converts artistic rules into testable placement constraints:
+R70 adds plants around gaps and transitions while preserving the R69 layout.
+The recorded export contains 2,098 placements from 166 unique vegetation meshes.
+Of those placements, 1,668 were preserved and 430 were added in R70.
 
-- Sample candidate points on the volcano surface.
-- Read surface height, normal, slope, cavity, and color/material-zone information.
-- Select candidates for lower canopy, bushes, small trees, and transition vegetation.
-- Exclude rock zones and unsafe height bands.
-- Align instances to the surface while preserving readable silhouettes.
-- Use stable seeds and fingerprints so the same inputs produce reviewable outputs.
-- Write JSON build and verification reports alongside fixed-camera renders.
+The separate verifier compares the volcano mesh hash and material slots,
+checks the previous placement fingerprint, and tests the new plants against
+their surface zones and grounding tolerances. Its recorded result reports no
+floating, buried, or zone-mismatched additions in that pass. These are bounded
+checks on the added objects, not a guarantee about every surface in the scene.
 
-The Unity migration then reconstructs the scene from exported geometry and metadata, preserving transforms and translating the Blender look into an explicit URP material setup.
+The record also includes five 1600×900 renders for reviewing the layout. Code
+can check counts and placement constraints; the renders are still needed to
+judge how the scene looks.
 
-### Measured output
+The following links point to the inspected R70 revision so the scripts and
+reports stay together:
 
-The current R70 migration report records:
+- [Placement refinement script](https://github.com/KoA-Games/ThisWillFloat/blob/87039cc/This%20will%20float%20DEMO/Blender/Volcano/refine_color_zone_transitions_r70.py)
+- [Independent verifier](https://github.com/KoA-Games/ThisWillFloat/blob/87039cc/This%20will%20float%20DEMO/Blender/Volcano/verify_color_zone_transitions_r70.py)
+- [Verification result](https://github.com/KoA-Games/ThisWillFloat/blob/87039cc/This%20will%20float%20DEMO/Blender/Volcano/ColorZoneTransitionRefinement_R70_Renders/color_zone_transition_refinement_r70_verification.json)
+- [Unity export report](https://github.com/KoA-Games/ThisWillFloat/blob/87039cc/This%20will%20float%20DEMO/Assets/_Project/R70VolcanoMigration/Source/Reports/R70_UnityMigrationExportReport.json)
+- [Unity import builder](https://github.com/KoA-Games/ThisWillFloat/blob/87039cc/This%20will%20float%20DEMO/Assets/_Project/R70VolcanoMigration/Editor/R70VolcanoMigrationBuilder.cs)
 
-| Metric | Value |
-| --- | ---: |
-| Volcano vertices | 48,924 |
-| Volcano triangles | 97,844 |
-| Vegetation placements | 2,098 |
-| Unique vegetation meshes | 166 |
-| Vegetation material definitions | 60 |
-| Placement records exported to Unity | 2,098 |
+## Moving the scene into Unity
 
-The independent transition verifier additionally records:
+The export carries mesh data, transforms, vertex colors, UVs, normals, camera,
+lighting, and material metadata. The Unity builder reconstructs the scene and
+its materials from that data.
 
-| Validation | Result |
-| --- | ---: |
-| Preserved R69 placements | 1,668 |
-| Added R70 transition objects | 430 |
-| Added satellite patches | 37 |
-| Surface-zone mismatches | 0 |
-| Floating additions | 0 |
-| Buried additions | 0 |
-| Trees incorrectly placed on soil | 0 |
-| Additions incorrectly placed on rock | 0 |
-| Validation renders | 5 × 1600×900 |
+The export report explicitly marks Blender procedural shaders as not preserved.
+The Unity side uses URP materials and exported colors/textures instead. The
+Blender render in the README shows the source placement being reviewed, not a
+verified visual match between the two engines.
 
-### Verification strategy
-
-The verifier is separate from the build script and fails the run when an invariant is broken. Checks include:
-
-- Hero mesh hash unchanged.
-- Material-slot signature unchanged.
-- Previous placement count and transform/data fingerprint preserved.
-- Expected role, zone, transition-band, and patch counts.
-- Placement anchor still resolves to the expected surface zone.
-- Signed normal distance stays within floating and burial tolerances.
-- Required renders exist, have unique hashes, and use expected dimensions.
-
-This turns subjective environment iteration into a hybrid workflow: artists still judge composition and silhouette, while code protects non-negotiable structural constraints.
-
-### Evidence
-
-- [R70 build script](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/refine_color_zone_transitions_r70.py)
-- [Independent verifier](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/verify_color_zone_transitions_r70.py)
-- [Machine-readable verification result](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Blender/Volcano/ColorZoneTransitionRefinement_R70_Renders/color_zone_transition_refinement_r70_verification.json)
-- [Unity migration export report](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Assets/_Project/R70VolcanoMigration/Source/Reports/R70_UnityMigrationExportReport.json)
-- [Unity migration builder](https://github.com/KoA-Games/ThisWillFloat/blob/agent/r70-unity-migration/This%20will%20float%20DEMO/Assets/_Project/R70VolcanoMigration/Editor/R70VolcanoMigrationBuilder.cs)
-
-## 2. Modular raft simulation
-
-### Problem
-
-The core gameplay concept needs players to understand why a raft succeeds or fails. A binary health value would hide the relationship between construction choices and physical behavior.
-
-### Approach
-
-The prototype separates the simulation into readable components:
-
-- `WaveSurface` provides a shared analytic water height and estimated normal.
-- `BuoyancyBody` samples multiple points and applies lift, damping, drag, upright assist, splash feedback, flooding, and sinking.
-- `RaftSection` updates rigidbody mass and center of mass from cargo position.
-- `SectionConnector` evaluates relative section motion and applies warning, damage, reinforcement, breakage, separation, and sinking behavior.
-- `FailurePrototypeController` provides balanced, overweight, unbalanced, and custom loading scenarios for repeatable demonstration.
-
-### Important behavior
-
-At each physics step, a buoyancy point calculates signed depth against the sampled water surface. A submerged point receives lift along a blend of world-up and the local wave normal. Damping is applied at the same point, allowing forces to create rotational as well as linear response.
-
-Cargo contributes both mass and moment. The section center of mass is recalculated using the structural mass, base center, accumulated cargo mass, and cargo positions. This makes off-center loading visible in the raft's attitude.
-
-Connector stress combines:
-
-- Section mass difference
-- Relative up-vector angle
-- Relative linear velocity
-- Relative angular velocity
-
-Stress must persist through a warning interval before a connector fails. Reinforcement modifies strength and timing rather than simply toggling failure off.
-
-### Evidence
-
-- [`BuoyancyBody.cs`](../Assets/_Project/Scripts/Prototype/BuoyancyBody.cs)
-- [`WaveSurface.cs`](../Assets/_Project/Scripts/Prototype/WaveSurface.cs)
-- [`RaftSection.cs`](../Assets/_Project/Scripts/Prototype/RaftSection.cs)
-- [`SectionConnector.cs`](../Assets/_Project/Scripts/Prototype/SectionConnector.cs)
-- [`FailurePrototypeController.cs`](../Assets/_Project/Scripts/Prototype/FailurePrototypeController.cs)
-
-## 3. What this project demonstrates
-
-- Translating visual goals into deterministic algorithms and constraints
-- Building tools across Blender Python, Unity C#, asset import, and scene assembly
-- Preserving approved source data through hashes and working-copy workflows
-- Separating builders from independent verification
-- Producing machine-readable evidence instead of relying only on screenshots
-- Prototyping physical systems that communicate causality to players
-- Working across runtime behavior, editor automation, content pipelines, and technical art
-
-## 4. Current limitations and next experiment
-
-The project does not yet publish a controlled GPU performance comparison. Dense vegetation is therefore described as generated and validated, not optimized.
-
-The next case study should use a fixed scene, camera path, resolution, quality preset, and hardware target to record a baseline and compare:
-
-- GPU frame time
-- CPU render-thread time
-- Draw calls and state changes
-- Visible instance and triangle counts
-- Memory use
-- GPU instancing
-- LOD policy
-- Material consolidation
-- Distance and occlusion culling
-
-The result should include capture evidence and before/after measurements. No optimization claim should be made until those measurements exist.
+I haven't published a controlled GPU performance comparison. The placement
+counts describe the content generated, not a measured rendering speedup.
